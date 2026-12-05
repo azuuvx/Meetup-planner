@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>우리 약속 맞추기</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;color:#222;background:#f7f7f8}
+*{box-sizing:border-box}body{margin:0;padding:20px 14px 48px}.wrap{max-width:720px;margin:auto}
+h1{font-size:25px;margin:8px 0 6px}.muted{color:#777;font-size:14px;line-height:1.5}
+.card{background:white;border:1px solid #e8e8eb;border-radius:16px;padding:17px;margin:14px 0}
+label{display:block;font-weight:650;font-size:14px;margin:12px 0 6px}
+input,button{font:inherit}input[type=text],input[type=number],input[type=date]{width:100%;padding:12px;border:1px solid #d7d7dc;border-radius:10px;background:white}
+button{border:0;border-radius:10px;padding:12px 15px;background:#222;color:white;font-weight:650;cursor:pointer}
+button.secondary{background:#eee;color:#222}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.hidden{display:none!important}
+.pill{display:inline-block;background:#f0f0f3;border-radius:20px;padding:5px 9px;font-size:12px;margin:3px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.calendar-head{display:flex;justify-content:space-between;align-items:center;margin:12px 0}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.day{min-height:48px;border:1px solid #e5e5e8;border-radius:9px;background:#fff;color:#222;padding:5px 2px;font-size:13px}
+.day small{display:block;font-size:10px;color:#777;margin-top:3px}
+.day.off{background:#ffe9e9;border-color:#e99;color:#9c2020}.day.good{background:#e7f5ec;border-color:#9bc9aa}
+.week{font-size:11px;text-align:center;color:#777;padding:5px}
+.notice{background:#fff7df;border-radius:10px;padding:11px;font-size:13px;color:#765b12;line-height:1.5}
+ul{padding-left:19px}.participant{padding:10px 0;border-bottom:1px solid #eee}.participant:last-child{border:0}
+a{color:#2458b8;word-break:break-all}
+</style>
+</head>
+<body><main class="wrap">
+<h1>우리 약속 맞추기</h1>
+<p class="muted">친구들과 가능한 날짜를 한곳에서 확인해 보세요.</p>
+<section id="home" class="card">
+<h2>새 약속방 만들기</h2>
+<label>약속방 이름</label><input id="newTitle" type="text" placeholder="예: 연말 모임">
+<label>참여 인원 (나 포함)</label><input id="maxPeople" type="number" min="2" max="15" value="5">
+<label>날짜를 고를 시작 월</label><input id="startMonth" type="month">
+<button id="createBtn" style="width:100%;margin-top:14px">약속방 만들기</button>
+<hr style="border:0;border-top:1px solid #eee;margin:18px 0">
+<h2>초대 링크로 참여하기</h2>
+<p class="muted">친구에게 받은 링크로 접속하면 해당 약속방에 참여할 수 있어요.</p>
+</section>
+<section id="room" class="hidden">
+<div class="card">
+<div class="top"><div><span class="pill" id="roomCount"></span><h2 id="roomTitle" style="margin:8px 0"></h2></div><button class="secondary" id="copyBtn">초대 링크 복사</button></div>
+<div class="notice">이름을 입력하고, 참석할 수 없는 날짜를 눌러 표시하세요. 표시한 날짜는 다른 참여자에게도 공유됩니다.</div>
+<label>내 이름</label><div class="row"><input id="myName" type="text" placeholder="이름"><button id="joinBtn">참여 / 이름 저장</button></div>
+</div>
+<div class="card">
+<div class="top"><h3 style="margin:0">날짜 선택</h3><span class="muted">분홍색 = 참석 불가</span></div>
+<div class="calendar-head"><button class="secondary" id="prev">이전</button><strong id="monthLabel"></strong><button class="secondary" id="next">다음</button></div>
+<div class="days" id="calendar"></div>
+<p class="muted">날짜를 누르면 참석 불가 표시가 켜지거나 꺼집니다.</p>
+</div>
+<div class="card"><h3>날짜별 현황</h3><div id="dateSummary" class="muted">참여자가 등록되면 표시됩니다.</div></div>
+<div class="card"><h3>참여자별 선택</h3><div id="peopleSummary" class="muted"></div></div>
+</section>
+<p id="status" class="muted"></p>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, collection, setDoc, getDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDzozzDhe3gNKGnviyV0C8RqUmnGb_Bqwg",
+  authDomain: "our-meetup-749bf.firebaseapp.com",
+  projectId: "our-meetup-749bf",
+  storageBucket: "our-meetup-749bf.firebasestorage.app",
+  messagingSenderId: "609196415487",
+  appId: "1:609196415487:web:1336268fa946f92b81efca"
+};
+const app=initializeApp(firebaseConfig);
+const db=getFirestore(app);
+const $=id=>document.getElementById(id);
+const status=m=>$("status").textContent=m;
+const params=new URLSearchParams(location.search);
+let roomId=params.get("room"), roomData=null, people={}, month=new Date();
+let myId=localStorage.getItem("meetupParticipantId");
+if(!myId){myId=crypto.randomUUID();localStorage.setItem("meetupParticipantId",myId)}
+let stopRoom=null,stopPeople=null;
+$("startMonth").value=new Date().toISOString().slice(0,7);
+
+$("createBtn").onclick=async()=>{
+ const title=$("newTitle").value.trim(), max=Number($("maxPeople").value), start=$("startMonth").value;
+ if(!title){status("약속방 이름을 입력해 주세요.");return}
+ if(max<2||max>15){status("참여 인원은 2명부터 15명까지예요.");return}
+ if(!start){status("시작 월을 선택해 주세요.");return}
+ const id=crypto.randomUUID().replaceAll("-","").slice(0,16);
+ try{await setDoc(doc(db,"rooms",id),{title,maxPeople:max,startMonth:start,createdAt:serverTimestamp()});location.href=location.pathname+"?room="+id}
+ catch(e){status("방을 만들지 못했어요: "+e.message)}
+};
+function openRoom(){
+ $("home").classList.add("hidden");$("room").classList.remove("hidden");
+ const rref=doc(db,"rooms",roomId);
+ stopRoom=onSnapshot(rref,s=>{
+  if(!s.exists()){status("약속방을 찾을 수 없어요.");return}
+  roomData=s.data();$("roomTitle").textContent=roomData.title;$("roomCount").textContent=`최대 ${roomData.maxPeople}명`;
+  month=new Date((roomData.startMonth||new Date().toISOString().slice(0,7))+"-01T00:00:00");
+  render();
+ },e=>status("방 정보를 읽지 못했어요: "+e.message));
+ stopPeople=onSnapshot(collection(db,"rooms",roomId,"participants"),s=>{
+  people={};s.forEach(d=>people[d.id]=d.data());render();
+ },e=>status("참여자 정보를 읽지 못했어요: "+e.message));
+}
+if(roomId)openRoom();
+$("joinBtn").onclick=async()=>{
+ const name=$("myName").value.trim();if(!name){status("이름을 입력해 주세요.");return}
+ if(!roomData){status("약속방 정보를 불러오는 중이에요.");return}
+ if(!people[myId]&&Object.keys(people).length>=roomData.maxPeople){status("참여 인원이 모두 찼어요.");return}
+ try{await setDoc(doc(db,"rooms",roomId,"participants",myId),{name,unavailable:people[myId]?.unavailable||[],updatedAt:serverTimestamp()},{merge:true});status("참여 정보가 저장됐어요.");}
+ catch(e){status("저장하지 못했어요: "+e.message)}
+};
+$("copyBtn").onclick=async()=>{const url=location.href;try{await navigator.clipboard.writeText(url);status("초대 링크를 복사했어요. 카카오톡에 붙여넣어 보내세요.")}catch{prompt("아래 링크를 복사해 보내세요.",url)}};
+$("prev").onclick=()=>{month.setMonth(month.getMonth()-1);render()};
+$("next").onclick=()=>{month.setMonth(month.getMonth()+1);render()};
+function fmt(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
+async function toggle(date){
+ const p=people[myId];if(!p){status("먼저 이름을 입력하고 참여 정보를 저장해 주세요.");return}
+ const set=new Set(p.unavailable||[]);set.has(date)?set.delete(date):set.add(date);
+ try{await setDoc(doc(db,"rooms",roomId,"participants",myId),{unavailable:[...set],updatedAt:serverTimestamp()},{merge:true})}
+ catch(e){status("날짜를 저장하지 못했어요: "+e.message)}
+}
+function render(){
+ if(!roomData)return;
+ const y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),last=new Date(y,m+1,0);
+ $("monthLabel").textContent=`${y}년 ${m+1}월`;
+ const cal=$("calendar");cal.innerHTML="";
+ ["일","월","화","수","목","금","토"].forEach(w=>{let x=document.createElement("div");x.className="week";x.textContent=w;cal.append(x)});
+ for(let i=0;i<first.getDay();i++){let x=document.createElement("div");cal.append(x)}
+ const members=Object.entries(people);
+ for(let d=1;d<=last.getDate();d++){
+  const date=fmt(new Date(y,m,d)), unavailable=members.filter(([id,p])=>(p.unavailable||[]).includes(date));
+  const btn=document.createElement("button");btn.className="day"+(unavailable.length?" off":"")+(members.length&&unavailable.length===0?" good":"");
+  btn.innerHTML=`${d}<small>${unavailable.length?unavailable.length+"명 불가":members.length?"모두 가능":"-"}</small>`;
+  btn.onclick=()=>toggle(date);cal.append(btn);
+ }
+ const lines=[];
+ for(let d=1;d<=last.getDate();d++){const date=fmt(new Date(y,m,d));const unavailable=members.filter(([id,p])=>(p.unavailable||[]).includes(date));const available=members.filter(([id,p])=>!(p.unavailable||[]).includes(date));
+  lines.push(`<div class="participant"><b>${date}</b> · ${unavailable.length?`불가: ${unavailable.map(x=>escapeHtml(x[1].name||"이름 없음")).join(", ")}`:"등록된 불가 일정 없음"}<br><span class="muted">가능 표시: ${available.map(x=>escapeHtml(x[1].name||"이름 없음")).join(", ")||"없음"}</span></div>`)
+ }
+ $("dateSummary").innerHTML=members.length?lines.join(""):"아직 참여자가 없어요.";
+ $("peopleSummary").innerHTML=members.length?members.map(([id,p])=>`<div class="participant"><b>${escapeHtml(p.name||"이름 없음")}</b><br><span class="muted">참석 불가: ${(p.unavailable||[]).sort().join(", ")||"없음"}</span></div>`).join(""):"아직 참여자가 없어요.";
+ if(people[myId])$("myName").value=people[myId].name||"";
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+</script></body></html>
