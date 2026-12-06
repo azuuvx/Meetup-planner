@@ -141,23 +141,6 @@ function openRoom(){
  },e=>status("참여자 정보를 읽지 못했어요: "+e.message));
 }
 if(roomId)openRoom();
-   (person.name||"").trim().toLowerCase()===name.toLowerCase()
-   );
-   if(existing){ myId=existing[0];
-                localStorage.setItem("meetupParticipantId",myId);
-   }else if(!people[myId]&&Object.keys(people).length>=roomData.maxPeople){
-     status("참여 인원이 모두 찼어요.");
-     return;
-   }
-
-   await setDoc(  doc(db,"rooms",roomId,"participants",myId),
-     { name,unavailable:people[myId]?.unavailable||[], updatedAt:serverTimestamp()
-     },
-     {merge:true}
-   );
-await new Promise(resolve => setTimeout(resolve, 300));status("참여 정보가 저장됐어요."); }
- catch(e){status("저장하지 못했어요: "+e.message)}
-};
 $("copyBtn").onclick=async()=>{const url=location.href;try{await navigator.clipboard.writeText(url);status("초대 링크를 복사했어요. 카카오톡에 붙여넣어 보내세요.")}catch{prompt("아래 링크를 복사해 보내세요.",url)}};
 $("prev").onclick=()=>{month.setMonth(month.getMonth()-1);render()};
 $("next").onclick=()=>{month.setMonth(month.getMonth()+1);render()};
