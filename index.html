@@ -105,10 +105,35 @@ function openRoom(){
 }
 if(roomId)openRoom();
 $("joinBtn").onclick=async()=>{
- const name=$("myName").value.trim();if(!name){status("이름을 입력해 주세요.");return}
+ let name=$("myName").value.trim();
+ if(!name){status("이름을 입력해 주세요.");return}
  if(!roomData){status("약속방 정보를 불러오는 중이에요.");return}
- if(!people[myId]&&Object.keys(people).length>=roomData.maxPeople){status("참여 인원이 모두 찼어요.");return}
- try{await setDoc(doc(db,"rooms",roomId,"participants",myId),{name,unavailable:people[myId]?.unavailable||[],updatedAt:serverTimestamp()},{merge:true});status("참여 정보가 저장됐어요.");}
+
+ try{
+   // 같은 이름의 기존 참여자 찾기
+   const existing=Object.entries(people).find(
+     ([id,person])=>
+       (person.name||"").trim().toLowerCase()===name.toLowerCase()
+   );
+
+   if(existing){
+     myId=existing[0];
+     localStorage.setItem("meetupParticipantId",myId);
+   }else if(!people[myId]&&Object.keys(people).length>=roomData.maxPeople){
+     status("참여 인원이 모두 찼어요.");
+     return;
+   }
+
+   await setDoc(
+     doc(db,"rooms",roomId,"participants",myId),
+     {
+       name,
+       unavailable:people[myId]?.unavailable||[],
+       updatedAt:serverTimestamp()
+     },
+     {merge:true}
+   );
+status("참여 정보가 저장됐어요."); }
  catch(e){status("저장하지 못했어요: "+e.message)}
 };
 $("copyBtn").onclick=async()=>{const url=location.href;try{await navigator.clipboard.writeText(url);status("초대 링크를 복사했어요. 카카오톡에 붙여넣어 보내세요.")}catch{prompt("아래 링크를 복사해 보내세요.",url)}};
